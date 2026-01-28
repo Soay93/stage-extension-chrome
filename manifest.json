@@ -1,0 +1,29 @@
+{
+    "manifest_version": 3,
+    "name": "BG-Distribution Prix",
+    "description": "Afficher automatiquement les prix de fournisseurs depuis un fichier Excel sur BG-Distribution",
+    "version": "1.0",
+    "permissions": ["storage"],
+    "action":{
+        "default_popup": "popup.html"   
+    },
+
+    "background":{
+        "service_worker":"background.js"
+    },
+    
+    "host_permissions": ["https://www.bg-distribution.fr/*"],
+    "content_scripts":[
+        {
+            "matches": ["https://www.bg-distribution.fr/*"],
+            "js": ["xlsx.full.min.js","content.js"]
+        }
+    ],
+
+    "web_accessible_resources": [
+    {
+        "resources": ["data/SASIC.xls"],
+        "matches": ["https://www.bg-distribution.fr/*"]
+    }
+    ]
+}
