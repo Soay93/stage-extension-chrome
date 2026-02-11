@@ -1,53 +1,75 @@
-async function chargerFichierXLS() {
-  const url = chrome.runtime.getURL("data/SASIC.xls");
-  console.log("URL du fichier :", url);
+function extraireReference(texte) {
+  const s = String(texte || "").replace(/\u00A0/g, " ").toUpperCase();
+  const morceaux = s.match(/[0-9][0-9A-Z]*/g);
+  if (!morceaux) return "";
+  morceaux.sort((a, b) => b.length - a.length);
+  return morceaux[0];
+}
 
- 
-  const reponse = await fetch(url);
-
-  if (!reponse.ok) {
-    console.error("Erreur lors du chargement du fichier");
-    return;
-  }
-
-
-  const buffer = await reponse.arrayBuffer();
-
-  const lire_excel = XLSX.read(buffer, {type: "array"});
-  console.log("Feuilles trouvées :", lire_excel.SheetNames);
-
-  const sheetName = lire_excel.SheetNames[0];
-  const sheet = lire_excel.Sheets[sheetName];
-
-  const rows = XLSX.utils.sheet_to_json(sheet, {defval: ""});
-
-  console.log("Nbr lignes :", rows.length)
-
-
-//etape2
-  const prix = {};
-
-  for (const row of rows) {
-    const ref = String(row["Ref"] || "").trim();
-    const price = row["Tarif net ht"];
-
-    if (ref) {
-      prix[ref] = price;
+function demanderPrixAvecEssais(reference, cellulePrix, essais = 10) {
+  chrome.runtime.sendMessage({ type: "GET_PRICE", ref: reference }, (reponse) => {
+    if (!reponse || !reponse.ok) {
+      if (essais > 0) {
+        cellulePrix.textContent = "...";
+        setTimeout(() => demanderPrixAvecEssais(reference, cellulePrix, essais - 1), 1000);
+      } else {
+        cellulePrix.textContent = "--";
+      }
+      return;
     }
+
+    if (reponse.price == null) {
+      cellulePrix.textContent = "--";
+      return;
+    }
+
+    const nombre = Number(reponse.price);
+    cellulePrix.textContent = Number.isFinite(nombre)
+      ? `${nombre.toFixed(2)} €`
+      : `${reponse.price} €`;
+  });
+}
+
+function ajouterColonnePrix() {
+  const celluleEntete = document.querySelector("td.entete_tab_recherche");
+  if (!celluleEntete) return false;
+
+  const ligneEntete = celluleEntete.parentElement;
+  const tableau = ligneEntete.closest("table");
+  if (!tableau) return false;
+
+  // éviter doublon
+  if (ligneEntete.querySelector(".col-prix")) return true;
+
+  // entête "Prix"
+  const entetePrix = document.createElement("td");
+  entetePrix.className = "entete_tab_recherche col-prix";
+  entetePrix.textContent = "Prix";
+  entetePrix.style.textAlign = "left";
+  ligneEntete.appendChild(entetePrix);
+
+  // lignes du tableau
+  const lignes = tableau.querySelectorAll("tr");
+
+  for (const ligne of lignes) {
+    const celluleCode = ligne.querySelector('td.contenu_tab_recherche[title="Code BG"]');
+    if (!celluleCode) continue;
+
+    const texteCode = celluleCode.textContent.trim();
+    const reference = extraireReference(texteCode);
+
+    const cellulePrix = document.createElement("td");
+    cellulePrix.className = "contenu_tab_recherche col-prix";
+    cellulePrix.style.textAlign = "left";
+    cellulePrix.textContent = "...";
+    ligne.appendChild(cellulePrix);
+
+    demanderPrixAvecEssais(reference, cellulePrix);
   }
-    
-  console.log("Exemple prix 2656151 =", prix["2656151"]);
-  console.log("Nombre de refs dans la map =", Object.keys(prix).length);
+
+  return true;
 }
 
-chargerFichierXLS();
-
-//etape3
-
-function ajouterColonnePrix(prix){
-  const entete = document.querySelector("td.entete_tab_recherche");
-  if (!entete){
-    return false;
-  };
-
-}
+setTimeout(() => {
+  ajouterColonnePrix();
+}, 100);
